@@ -21,6 +21,12 @@ dependencies {
     // Embedded Tomcat, Spring MVC and Jackson (JSON) for the REST API
     implementation 'org.springframework.boot:spring-boot-starter-web'
 
+    // Bean Validation (Hibernate Validator) for request DTOs
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+
+    // Playwright Java API plus its bundled driver; browsers are installed separately
+    implementation 'com.microsoft.playwright:playwright:1.65.1'
+
     // JUnit 5, Mockito, AssertJ and Spring test support (MockMvc)
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -28,4 +34,14 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+}
+
+// Downloads the Chromium build that matches the Playwright version above.
+// Run once per machine (and again after upgrading Playwright): ./gradlew installPlaywrightBrowsers
+tasks.register('installPlaywrightBrowsers', JavaExec) {
+    group = 'playwright'
+    description = 'Installs the Chromium browser used by Playwright.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.microsoft.playwright.CLI'
+    args 'install', 'chromium'
 }
