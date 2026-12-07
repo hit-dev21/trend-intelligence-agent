@@ -3,6 +3,8 @@ package com.trendintelligence.common.exception;
 import com.trendintelligence.agent.ai.AiClientException;
 import com.trendintelligence.browser.BrowserException;
 import com.trendintelligence.browser.UrlNotAllowedException;
+import com.trendintelligence.browser.session.SessionNotFoundException;
+import com.trendintelligence.browser.session.SessionStateException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -43,6 +45,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                     ex.getCause() == null ? "no cause" : ex.getCause().getMessage());
         }
         return ProblemDetail.forStatusAndDetail(reason.status(), reason.clientMessage());
+    }
+
+    @ExceptionHandler(SessionNotFoundException.class)
+    public ProblemDetail handleSessionNotFound(SessionNotFoundException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+
+    @ExceptionHandler(SessionStateException.class)
+    public ProblemDetail handleSessionState(SessionStateException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
     }
 
     @ExceptionHandler(AiClientException.class)

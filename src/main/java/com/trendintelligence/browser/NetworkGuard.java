@@ -13,6 +13,8 @@ import java.net.URI;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.DoubleSupplier;
+import java.util.function.Predicate;
 
 /**
  * Checks every network request one browser session makes, not just the first URL.
@@ -26,58 +28,73 @@ import java.util.Set;
  *   <li>a redirect of a page resource (script, stylesheet, XHR) is followed here, hop by hop.</li>
  * </ul>
  *
+ * <p>Optionally, a top-level navigation policy restricts which URLs a whole page (main page or
+ * pop-up) may show, for example only approved sites; sub-frames and resources are only SSRF-checked.
+ *
  * <p>One instance per browser session; Playwright calls it on the thread that drives that session.
  */
-final class NetworkGuard {
+public final class NetworkGuard {
 
-    static final int MAX_REDIRECTS = 5;
+    public static final int MAX_REDIRECTS = 5;
 
     /** Not needed to read text; blocking them saves bandwidth and time. */
     private static final Set<String> SKIPPED_RESOURCE_TYPES = Set.of("image", "media", "font");
 
     private final UrlSafetyValidator validator;
     private final Page page;
-    private final long deadlineNanos;
+    private final DoubleSupplier requestTimeoutMillis;
+    private final Predicate<String> topLevelNavigationPolicy;
     private final Map<String, Boolean> originDecisions = new HashMap<>();
 
     private String pendingMainFrameRedirect;
     private boolean mainFrameBlocked;
     private boolean mainFrameTimedOut;
 
+    /** One-shot inspection: every request shares one deadline; any public site may be shown. */
     NetworkGuard(UrlSafetyValidator validator, Page page, long deadlineNanos) {
-        this.validator = validator;
-        this.page = page;
-        this.deadlineNanos = deadlineNanos;
+        this(validator, page, () -> (deadlineNanos - System.nanoTime()) / 1_000_000.0, url -> true);
     }
 
-    void install(BrowserContext context) {
+    /**
+     * @param requestTimeoutMillis     time limit for each request, asked for anew every time
+     * @param topLevelNavigationPolicy extra rule for URLs a whole page may navigate to
+     */
+    public NetworkGuard(UrlSafetyValidator validator, Page page, DoubleSupplier requestTimeoutMillis,
+            Predicate<String> topLevelNavigationPolicy) {
+        this.validator = validator;
+        this.page = page;
+        this.requestTimeoutMillis = requestTimeoutMillis;
+        this.topLevelNavigationPolicy = topLevelNavigationPolicy;
+    }
+
+    public void install(BrowserContext context) {
         context.route("**", this::handle);
         // WebSockets are not needed and are not covered by route(); close them without connecting.
         context.routeWebSocket("**", WebSocketRoute::close);
     }
 
     /** Clears the main-page state before each navigation attempt. */
-    void resetMainFrameState() {
+    public void resetMainFrameState() {
         pendingMainFrameRedirect = null;
         mainFrameBlocked = false;
         mainFrameTimedOut = false;
     }
 
-    String pendingMainFrameRedirect() {
+    public String pendingMainFrameRedirect() {
         return pendingMainFrameRedirect;
     }
 
-    boolean mainFrameBlocked() {
+    public boolean mainFrameBlocked() {
         return mainFrameBlocked;
     }
 
-    boolean mainFrameTimedOut() {
+    public boolean mainFrameTimedOut() {
         return mainFrameTimedOut;
     }
 
-    /** Milliseconds left before the session deadline, never negative. */
-    double remainingMillis() {
-        return Math.max(0, (deadlineNanos - System.nanoTime()) / 1_000_000.0);
+    /** Milliseconds a request may still take, never negative. */
+    public double remainingMillis() {
+        return Math.max(0, requestTimeoutMillis.getAsDouble());
     }
 
     private void handle(Route route) {
@@ -88,10 +105,12 @@ final class NetworkGuard {
         }
         boolean mainFrame = false;
         try {
-            mainFrame = request.isNavigationRequest() && request.frame() == page.mainFrame();
+            boolean navigation = request.isNavigationRequest();
+            mainFrame = navigation && request.frame() == page.mainFrame();
+            boolean topLevel = navigation && request.frame().parentFrame() == null;
             String url = request.url();
             for (int hop = 0; ; hop++) {
-                if (!isAllowed(url)) {
+                if (!isAllowed(url) || (topLevel && !topLevelNavigationPolicy.test(url))) {
                     mainFrameBlocked |= mainFrame;
                     abortQuietly(route, "blockedbyclient");
                     return;
@@ -106,7 +125,7 @@ final class NetworkGuard {
                     return;
                 }
                 String target = resolve(url, location);
-                if (target == null || !isAllowed(target)) {
+                if (target == null || !isAllowed(target) || (topLevel && !topLevelNavigationPolicy.test(target))) {
                     mainFrameBlocked |= mainFrame;
                     abortQuietly(route, "blockedbyclient");
                     return;
@@ -147,7 +166,7 @@ final class NetworkGuard {
     }
 
     /** "scheme://authority/" of an http(s) URL as Chromium formats it, or null for anything else. */
-    static String originOf(String url) {
+    public static String originOf(String url) {
         int schemeEnd = url.indexOf("://");
         if (schemeEnd <= 0) {
             return null;
