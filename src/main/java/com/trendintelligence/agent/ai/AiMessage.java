@@ -37,7 +37,7 @@ public record AiMessage(Role role, String content, List<ToolCall> toolCalls, Str
 
     /** The answer to one tool call. Failures are prefixed with their status so the AI can react. */
     public static AiMessage toolResult(ToolExecutionResult result) {
-        String content = result.successful()
+        String content = result.successful() || result.status() == ToolExecutionResult.Status.DUPLICATE
                 ? result.content()
                 : "ERROR (" + result.status() + "): " + result.content();
         return new AiMessage(Role.TOOL, content, List.of(), result.callId());

@@ -22,11 +22,19 @@ public record ToolExecutionResult(
         /** The tool ran and failed. */
         FAILED,
         /** The tool did not finish in time. */
-        TIMED_OUT
+        TIMED_OUT,
+        /** Identical to an earlier successful call in the same run; not run again. */
+        DUPLICATE
     }
 
     public static ToolExecutionResult rejected(ToolCall call, String reason) {
         return new ToolExecutionResult(call.id(), call.toolName(), Status.REJECTED, reason, 0);
+    }
+
+    /** Points the AI to the result it already received instead of running the same call again. */
+    public static ToolExecutionResult duplicate(ToolCall call, String earlierCallId) {
+        return new ToolExecutionResult(call.id(), call.toolName(), Status.DUPLICATE,
+                "Same tool and arguments as call " + earlierCallId + "; use that result above.", 0);
     }
 
     public boolean successful() {

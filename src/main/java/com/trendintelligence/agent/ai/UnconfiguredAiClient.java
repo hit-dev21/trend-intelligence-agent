@@ -1,13 +1,10 @@
 package com.trendintelligence.agent.ai;
 
-import org.springframework.stereotype.Component;
-
 /**
- * Placeholder until a real provider is integrated: every call fails with a clear message, so the
- * application starts and the agent endpoint answers 503 instead of pretending to work.
- * Replace this bean with a provider-backed {@link AiClient} in the AI integration milestone.
+ * Fallback used when no AI provider is configured (no {@code OPENAI_API_KEY}): every call fails
+ * with a clear message, so the application starts and the agent endpoint answers 503 instead of
+ * pretending to work. Chosen by {@link AiClientConfiguration}.
  */
-@Component
 public class UnconfiguredAiClient implements AiClient {
 
     @Override

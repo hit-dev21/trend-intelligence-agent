@@ -67,16 +67,20 @@ class SocialResearchIntegrationTest {
         void returnsNormalizedDeduplicatedSampleData() throws Exception {
             JsonNode json = run(toolExecutor, objectMapper, Map.of("objective", "Summer drink trends"));
 
-            assertThat(json.at("/task/status").asText()).isEqualTo("COMPLETED");
-            assertThat(json.at("/task/objective").asText()).isEqualTo("Summer drink trends");
-            assertThat(json.at("/task/completedAt").isTextual()).isTrue();
+            assertThat(json.at("/status").asText()).isEqualTo("COMPLETED");
+            // Compact output for the AI: no task id, objective or timestamps of the task.
+            assertThat(json.has("task")).isFalse();
             assertThat(contentIds(json)).containsExactly("m-1001", "m-1002", "m-1003", "m-1004", "m-1005");
             assertThat(json.get("duplicatesRemoved").asInt()).isEqualTo(1);
             assertThat(json.at("/contents/0/caption").asText())
                     .isEqualTo("Cold brew tonic is this summer's #coffee trend");
             assertThat(json.at("/contents/0/publishedAt").asText()).isEqualTo("2026-06-01T09:00:00Z");
-            assertThat(json.at("/contents/4/url").isNull()).isTrue();
-            assertThat(json.at("/contents/4/contentType").asText()).isEqualTo("UNKNOWN");
+            // Fields without a value are left out instead of being sent as null.
+            assertThat(json.at("/contents/4").has("url")).isFalse();
+            assertThat(json.at("/contents/4").has("contentType")).isFalse();
+            assertThat(json.at("/contents/4").has("engagement")).isFalse();
+            assertThat(json.at("/contents/1/engagement/views").asLong()).isEqualTo(15_300L);
+            assertThat(json.at("/contents/0/engagement").has("views")).isFalse();
             assertThat(json.at("/sources/0/collectorId").asText()).isEqualTo("mock");
             assertThat(json.at("/sources/0/status").asText()).isEqualTo("SUCCESS");
             assertThat(json.at("/sources/0/itemsCollected").asInt()).isEqualTo(6);
@@ -90,7 +94,7 @@ class SocialResearchIntegrationTest {
                     Map.of("objective", "Coffee", "platforms", "someplatform"));
 
             assertThat(contentIds(coffee)).containsExactly("m-1001", "m-1004");
-            assertThat(otherPlatform.at("/task/status").asText()).isEqualTo("FAILED");
+            assertThat(otherPlatform.at("/status").asText()).isEqualTo("FAILED");
             assertThat(otherPlatform.get("sources")).isEmpty();
             assertThat(otherPlatform.get("contents")).isEmpty();
         }
@@ -127,7 +131,7 @@ class SocialResearchIntegrationTest {
 
             JsonNode json = run(toolExecutor, objectMapper, Map.of("objective", "Anything"));
 
-            assertThat(json.at("/task/status").asText()).isEqualTo("FAILED");
+            assertThat(json.at("/status").asText()).isEqualTo("FAILED");
             assertThat(json.get("contents")).isEmpty();
             assertThat(json.get("sources")).isEmpty();
         }

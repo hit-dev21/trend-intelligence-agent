@@ -1,2 +1,6 @@
 /.gradle/
 /build/
+
+# Local secrets (e.g. OPENAI_API_KEY); never commit
+.env
+.env.*
